@@ -1,4 +1,5 @@
-from flask import Flask, request, jsonify
+
+from flask import Flask, request, jsonify, render_template
 from detector import detect_phishing
 from ml_model import predict_url
 
@@ -6,7 +7,7 @@ app = Flask(__name__)
 
 @app.route("/")
 def home():
-    return "Phishing URL Detector Backend is Running!"
+    return render_template("index.html")
 
 @app.route("/check", methods=["POST"])
 def check_url():
