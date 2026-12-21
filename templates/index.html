@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Phishing URL Detector</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="container">
+    <h1>Phishing URL Detector</h1>
+    <p>Check whether a website URL is safe or suspicious.</p>
+
+    <input type="text" id="url" placeholder="Enter website URL">
+
+    <button onclick="checkURL()">Check URL</button>
+
+    <h3 id="result"></h3>
+</div>
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+
+</body>
+</html>
