@@ -33,6 +33,7 @@ input {
     margin: 15px 0;
     border: 1px solid #aaa;
     border-radius: 7px;
+    box-sizing: border-box;
 }
 
 button {
@@ -42,6 +43,7 @@ button {
     padding: 12px 25px;
     border-radius: 7px;
     cursor: pointer;
+    font-size: 15px;
 }
 
 button:hover {
@@ -50,4 +52,9 @@ button:hover {
 
 #result {
     margin-top: 20px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #172c58;
 }
