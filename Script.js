@@ -27,12 +27,12 @@ async function checkURL() {
         }
 
         result.innerText =
-            "Rule-based Result: " + data.rule_based_result +
-            "\nRisk Score: " + data.risk_score +
-            "\nML Prediction: " + data.ml_prediction;
+            "Rule-based Result: " + data.rule_based.result +
+            "\nRisk Score: " + data.rule_based.score +
+            "\nML Prediction: " + data.ml_result;
 
     } catch (error) {
-        result.innerText =
+        result.innerText = error.message ||
             "Backend connection failed. Please try again.";
     }
 }
