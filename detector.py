@@ -1,21 +1,34 @@
+
 import re
 from urllib.parse import urlparse
 
-suspicious_words = ["login", "verify", "update", "secure", "bank", "account"]
+suspicious_words = [
+    "login",
+    "verify",
+    "update",
+    "secure",
+    "bank",
+    "account"
+]
+
 
 def detect_phishing(url):
+
     score = 0
     reasons = []
+
+    url = url.strip()
+    parsed = urlparse(url if "://" in url else "https://" + url)
 
     if len(url) > 75:
         score += 1
         reasons.append("URL is very long")
 
-    if re.search(r"\d+\.\d+\.\d+\.\d+", url):
+    if re.search(r"\d+\.\d+\.\d+\.\d+", parsed.netloc):
         score += 1
         reasons.append("Uses IP address instead of domain")
 
-    if url.count(".") > 4:
+    if parsed.netloc.count(".") > 4:
         score += 1
         reasons.append("Too many subdomains")
 
@@ -23,8 +36,6 @@ def detect_phishing(url):
         if word in url.lower():
             score += 1
             reasons.append(f"Contains suspicious word: {word}")
-
-    parsed = urlparse(url)
 
     if parsed.scheme != "https":
         score += 1
