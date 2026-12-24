@@ -1,6 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Phishing URL Detector</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -8,13 +10,43 @@
 
 <div class="container">
     <h1>Phishing URL Detector</h1>
-    <p>Check whether a website URL is safe or suspicious.</p>
+    <p class="subtitle">Check whether a website URL is safe or suspicious using rule-based and machine learning analysis.</p>
 
-    <input type="text" id="url" placeholder="Enter website URL">
+    <form id="check-form" class="input-row">
+        <input type="text" id="url" placeholder="https://example.com" autocomplete="off" aria-label="Website URL">
+        <button type="submit" id="check-btn">Check URL</button>
+    </form>
 
-    <button onclick="checkURL()">Check URL</button>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
 
-    <h3 id="result"></h3>
+    <div id="result-card" class="result-card hidden">
+        <div class="verdict-row">
+            <span id="ml-badge" class="badge"></span>
+            <span id="ml-model" class="model-tag"></span>
+        </div>
+
+        <div class="meter-wrap">
+            <div class="meter-label">
+                <span>Phishing Probability</span>
+                <strong id="ml-prob-text">0%</strong>
+            </div>
+            <div class="meter-track">
+                <div id="ml-prob-bar" class="meter-bar"></div>
+            </div>
+            <div class="meta-line" id="ml-meta"></div>
+        </div>
+
+        <div class="section">
+            <h3>Rule-based Check</h3>
+            <p id="rule-summary"></p>
+            <ul id="rule-reasons"></ul>
+        </div>
+
+        <div class="section" id="signals-section">
+            <h3>ML Lexical Signals</h3>
+            <ul id="ml-signals"></ul>
+        </div>
+    </div>
 </div>
 
 <script src="{{ url_for('static', filename='script.js') }}"></script>
