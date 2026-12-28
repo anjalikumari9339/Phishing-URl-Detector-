@@ -1,51 +1,90 @@
 {
   "selected_model": "logistic_regression_hybrid",
-  "trained_at": "2026-12-24T10:14:40.326086+00:00",
+  "trained_at": "2026-12-28T03:51:24.740462+00:00",
   "dataset": {
     "path": "data/urls.csv",
-    "total_urls": 430,
-    "safe_urls": 215,
-    "phishing_urls": 215,
-    "train_size": 344,
-    "test_size": 86
+    "total_urls": 632,
+    "safe_urls": 316,
+    "phishing_urls": 316,
+    "unique_domains": 545,
+    "train_size": 505,
+    "test_size": 127
   },
   "cv_folds": 5,
   "model_comparison_cv": {
     "logistic_regression_hybrid": {
-      "accuracy_mean": 0.9826,
-      "precision_mean": 1.0,
-      "recall_mean": 0.965,
-      "f1_mean": 0.982,
-      "roc_auc_mean": 0.9988,
-      "accuracy_std": 0.0142,
-      "precision_std": 0.0,
-      "recall_std": 0.0289,
-      "f1_std": 0.0152,
-      "roc_auc_std": 0.0015
+      "accuracy_mean": 0.9881,
+      "precision_mean": 0.9885,
+      "recall_mean": 0.9881,
+      "f1_mean": 0.9882,
+      "roc_auc_mean": 0.9993,
+      "accuracy_std": 0.0097,
+      "precision_std": 0.0154,
+      "recall_std": 0.0097,
+      "f1_std": 0.0095,
+      "roc_auc_std": 0.0009
     },
     "random_forest_lexical": {
-      "accuracy_mean": 0.9768,
-      "precision_mean": 0.9886,
-      "recall_mean": 0.965,
-      "f1_mean": 0.9763,
-      "roc_auc_mean": 0.9987,
-      "accuracy_std": 0.0116,
-      "precision_std": 0.014,
-      "recall_std": 0.0289,
-      "f1_std": 0.0124,
-      "roc_auc_std": 0.0019
+      "accuracy_mean": 0.9802,
+      "precision_mean": 0.9769,
+      "recall_mean": 0.9841,
+      "f1_mean": 0.9803,
+      "roc_auc_mean": 0.998,
+      "accuracy_std": 0.0108,
+      "precision_std": 0.0189,
+      "recall_std": 0.0149,
+      "f1_std": 0.0107,
+      "roc_auc_std": 0.0015
     },
     "gradient_boosting_lexical": {
-      "accuracy_mean": 0.9797,
-      "precision_mean": 0.9943,
-      "recall_mean": 0.965,
-      "f1_mean": 0.9792,
+      "accuracy_mean": 0.9762,
+      "precision_mean": 0.9802,
+      "recall_mean": 0.9723,
+      "f1_mean": 0.9762,
+      "roc_auc_mean": 0.9977,
+      "accuracy_std": 0.0101,
+      "precision_std": 0.0124,
+      "recall_std": 0.0158,
+      "f1_std": 0.0101,
+      "roc_auc_std": 0.001
+    }
+  },
+  "model_comparison_group_cv": {
+    "logistic_regression_hybrid": {
+      "accuracy_mean": 0.9921,
+      "precision_mean": 0.9938,
+      "recall_mean": 0.9905,
+      "f1_mean": 0.992,
+      "roc_auc_mean": 0.9992,
+      "accuracy_std": 0.01,
+      "precision_std": 0.0125,
+      "recall_std": 0.0127,
+      "f1_std": 0.01,
+      "roc_auc_std": 0.001
+    },
+    "random_forest_lexical": {
+      "accuracy_mean": 0.9841,
+      "precision_mean": 0.9761,
+      "recall_mean": 0.9937,
+      "f1_mean": 0.9846,
       "roc_auc_mean": 0.9988,
-      "accuracy_std": 0.0071,
-      "precision_std": 0.0114,
-      "recall_std": 0.0221,
-      "f1_std": 0.0077,
-      "roc_auc_std": 0.002
+      "accuracy_std": 0.0207,
+      "precision_std": 0.0329,
+      "recall_std": 0.0078,
+      "f1_std": 0.0199,
+      "roc_auc_std": 0.0015
+    },
+    "gradient_boosting_lexical": {
+      "accuracy_mean": 0.981,
+      "precision_mean": 0.9814,
+      "recall_mean": 0.981,
+      "f1_mean": 0.9811,
+      "roc_auc_mean": 0.9989,
+      "accuracy_std": 0.0164,
+      "precision_std": 0.0247,
+      "recall_std": 0.0119,
+      "f1_std": 0.0161,
+      "roc_auc_std": 0.0015
     }
   },
   "test_metrics": {
@@ -55,88 +94,88 @@
     "f1": 1.0,
     "roc_auc": 1.0,
     "confusion_matrix": {
-      "true_negative": 43,
+      "true_negative": 64,
       "false_positive": 0,
       "false_negative": 0,
-      "true_positive": 43
+      "true_positive": 63
     },
     "classification_report": {
       "Safe": {
         "precision": 1.0,
         "recall": 1.0,
         "f1-score": 1.0,
-        "support": 43.0
+        "support": 64.0
       },
       "Phishing": {
         "precision": 1.0,
         "recall": 1.0,
         "f1-score": 1.0,
-        "support": 43.0
+        "support": 63.0
       },
       "accuracy": 1.0,
       "macro avg": {
         "precision": 1.0,
         "recall": 1.0,
         "f1-score": 1.0,
-        "support": 86.0
+        "support": 127.0
       },
       "weighted avg": {
         "precision": 1.0,
         "recall": 1.0,
         "f1-score": 1.0,
-        "support": 86.0
+        "support": 127.0
       }
     }
   },
   "feature_count": 43,
   "top_lexical_features": [
     {
-      "feature": "has_suspicious_tld",
-      "weight": 1.6228
+      "feature": "suspicious_keyword_count",
+      "weight": 1.81
     },
     {
       "feature": "brand_spoof_indicator",
-      "weight": 1.4784
-    },
-    {
-      "feature": "suspicious_keyword_count",
-      "weight": 1.4549
-    },
-    {
-      "feature": "is_url_shortener",
-      "weight": 0.8826
-    },
-    {
-      "feature": "hostname_digit_ratio",
-      "weight": 0.7519
-    },
-    {
-      "feature": "hostname_digit_count",
-      "weight": 0.6715
-    },
-    {
-      "feature": "dot_count",
-      "weight": -0.6704
-    },
-    {
-      "feature": "path_length",
-      "weight": -0.6519
+      "weight": 1.7542
     },
     {
       "feature": "hostname_hyphen_count",
-      "weight": 0.5913
+      "weight": 1.3234
     },
     {
-      "feature": "avg_label_len",
-      "weight": 0.4982
+      "feature": "is_url_shortener",
+      "weight": 1.274
+    },
+    {
+      "feature": "has_dangerous_scheme",
+      "weight": 1.0675
     },
     {
       "feature": "has_executable_ext",
-      "weight": 0.4627
+      "weight": 1.0633
     },
     {
-      "feature": "has_punycode",
-      "weight": 0.4271
+      "feature": "path_length",
+      "weight": -0.8604
+    },
+    {
+      "feature": "longest_label_len",
+      "weight": 0.7857
+    },
+    {
+      "feature": "hostname_digit_ratio",
+      "weight": 0.781
+    },
+    {
+      "feature": "avg_label_len",
+      "weight": 0.7569
+    },
+    {
+      "feature": "hostname_digit_count",
+      "weight": 0.7371
+    },
+    {
+      "feature": "hostname_entropy",
+      "weight": -0.6655
     }
   ]
 }

@@ -70,6 +70,31 @@ class TestFeatureExtractor:
         assert extract_features("https://example.net/go?next=http://evil.xyz")["has_open_redirect_param"] == 1.0
         assert extract_features("https://example.xyz/files/patch.exe")["has_executable_ext"] == 1.0
 
+    def test_detects_octal_and_hex_obfuscated_ips(self):
+        assert extract_features("http://0177.0.0.1/bank/login")["has_ip_address"] == 1.0
+        assert extract_features("http://0x7f.0x0.0x0.0x1/login")["has_ip_address"] == 1.0
+        assert extract_features("http://2130706433/login")["has_ip_address"] == 1.0
+        assert extract_features("http://089.example.com/login")["has_ip_address"] == 0.0
+
+    @pytest.mark.parametrize("url", [
+        "https://groups.myforum.org/topics/python",
+        "https://first.newsroom.org/articles",
+        "https://backups.internal-docs.org/guide",
+        "https://meetups.localdev.io/events",
+        "https://upstream.opensource.org/releases",
+    ])
+    def test_short_brands_do_not_false_positive_in_ordinary_words(self, url):
+        assert extract_features(url)["brand_spoof_indicator"] == 0.0
+
+    @pytest.mark.parametrize("url", [
+        "https://instagrarn.net/verify",
+        "https://vvellsfargo.net/login",
+        "https://www.p\u0430ypal.net/signin",
+        "https://\u0430pple.net/account",
+    ])
+    def test_detects_digraph_and_unicode_homoglyph_spoofs(self, url):
+        assert extract_features(url)["brand_spoof_indicator"] == 1.0
+
     def test_feature_matrix_shape(self):
         matrix = extract_feature_matrix(["https://example.com", "http://10.0.0.1/login"])
         assert matrix.shape == (2, len(FEATURE_NAMES))
@@ -85,7 +110,7 @@ class TestDatasetAndArtifacts:
     def test_dataset_is_valid_unique_and_balanced(self):
         df = pd.read_csv(DATA_PATH)
         assert {"url", "label"}.issubset(df.columns)
-        assert len(df) >= 400
+        assert len(df) >= 600
         assert df["url"].nunique() == len(df)
         assert set(df["label"].unique()) == {0, 1}
         counts = df["label"].value_counts().to_dict()
@@ -100,7 +125,9 @@ class TestDatasetAndArtifacts:
         metrics = get_model_metrics()
         assert metrics["selected_model"] == bundle["model_name"]
         assert 0.0 <= metrics["test_metrics"]["f1"] <= 1.0
-        assert metrics["dataset"]["total_urls"] >= 400
+        assert metrics["dataset"]["total_urls"] >= 600
+        assert "model_comparison_group_cv" in metrics
+        assert metrics["dataset"]["unique_domains"] >= 400
 
 
 class TestPredictions:
@@ -117,6 +144,12 @@ class TestPredictions:
         "https://www.amazon.in/ap/signin",
         "https://blog.my-awesome-startup.io/how-to-verify-email-in-python",
         "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_passwords.html",
+        "https://groups.myforum.org/topics/python",
+        "https://first.newsroom.org/articles",
+        "https://green-tea-house.shop/products/oolong",
+        "https://trail-maps.info/routes/alps",
+        "https://course-notes.online/week-3",
+        "https://weather-radar.live/mumbai",
     ])
     def test_unseen_legitimate_urls_predicted_safe(self, url):
         details = predict_url_detailed(url)
@@ -128,10 +161,20 @@ class TestPredictions:
         "https://paypal-account-resolution.com/signin/verify",
         "https://www.google.com.security-notice.xyz/check",
         "http://198.51.100.42/login",
+        "http://0177.0.0.1/account",
         "https://paypa1.com/login",
+        "https://instagrarn.net/verify",
+        "https://vvellsfargo.net/login",
+        "https://www.p\u0430ypal.net/signin",
         "https://microsoft.com@evil-login.net/auth",
         "https://xn--pypal-4ve.com/signin",
         "https://app-billing-invoice-verify.com/docs/invoice.exe",
+        "https://bonus-sheet-viewer.com/docs/report.exe",
+        "https://sso-verify-center.net/go?next=https://bad.org/login",
+        "https://bit.ly/9qZ4kLm",
+        "javascript:alert(99)",
+        "data:text/html,<form>login</form>",
+        "file:///Users/alice/.ssh/id_rsa",
     ])
     def test_unseen_phishing_urls_predicted_phishing(self, url):
         details = predict_url_detailed(url)
@@ -146,6 +189,16 @@ class TestPredictions:
         assert isinstance(score, int)
         assert score >= 3
 
+    def test_rule_based_detector_handles_dangerous_schemes_and_empty_input(self):
+        result, reasons, score = detect_phishing("javascript:alert(1)")
+        assert result == "High phishing risk"
+        assert score >= 4
+        assert any("dangerous URL scheme" in r for r in reasons)
+
+        empty_result, _, empty_score = detect_phishing("   ")
+        assert empty_result == "Invalid URL"
+        assert empty_score == 0
+
 
 class TestFlaskAPI:
     def setup_method(self):
@@ -156,6 +209,7 @@ class TestFlaskAPI:
         resp = self.client.get("/")
         assert resp.status_code == 200
         assert b"Phishing URL Detector" in resp.data
+        assert b"metrics-panel" in resp.data
 
     def test_health_endpoint(self):
         resp = self.client.get("/health")
@@ -163,23 +217,70 @@ class TestFlaskAPI:
         data = json.loads(resp.data)
         assert data["status"] == "ok"
         assert data["model_loaded"] is True
+        assert data["dataset_size"] >= 600
 
     def test_metrics_endpoint(self):
         resp = self.client.get("/metrics")
         assert resp.status_code == 200
         data = json.loads(resp.data)
         assert "model_comparison_cv" in data
+        assert "model_comparison_group_cv" in data
         assert "test_metrics" in data
 
-    def test_check_endpoint_valid_and_invalid(self):
-        bad = self.client.post("/check", json={"url": "   "})
-        assert bad.status_code == 400
+    @pytest.mark.parametrize("payload", [
+        {"url": "   "},
+        {"url": None},
+        {"url": 12345},
+        ["https://example.com"],
+        {"url": "https://example.com/" + "a" * 2100},
+    ])
+    def test_check_endpoint_rejects_invalid_payloads(self, payload):
+        resp = self.client.post("/check", json=payload)
+        assert resp.status_code == 400
+        assert "error" in json.loads(resp.data)
 
+    def test_check_endpoint_valid_and_dangerous_urls(self):
         ok = self.client.post("/check", json={"url": "https://paypa1.com/login"})
         assert ok.status_code == 200
         data = json.loads(ok.data)
-        # Legacy fields preserved
         assert {"url", "rule_based_result", "risk_score", "reasons", "ml_prediction"}.issubset(data)
-        # Upgraded ML fields present
-        assert {"ml_probability", "ml_confidence", "ml_risk_level", "ml_model", "ml_signals"}.issubset(data)
+        assert {
+            "ml_probability",
+            "ml_confidence",
+            "ml_risk_level",
+            "ml_model",
+            "ml_signals",
+            "combined_verdict",
+        }.issubset(data)
         assert data["ml_prediction"] == "Phishing"
+        assert data["combined_verdict"] == "High phishing risk"
+
+        danger = self.client.post("/check", json={"url": "javascript:alert(1)"})
+        assert danger.status_code == 200
+        danger_data = json.loads(danger.data)
+        assert danger_data["ml_prediction"] == "Phishing"
+        assert danger_data["rule_based_result"] == "High phishing risk"
+        assert danger_data["combined_verdict"] == "High phishing risk"
+
+
+class TestCLI:
+    def test_cli_json_and_metrics_modes(self):
+        import subprocess
+
+        res = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "main.py"), "https://paypa1.com/login", "--json"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        payload = json.loads(res.stdout)
+        assert payload["ml"]["prediction"] == "Phishing"
+
+        metrics_res = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "main.py"), "--metrics"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        metrics_payload = json.loads(metrics_res.stdout)
+        assert "model_comparison_group_cv" in metrics_payload

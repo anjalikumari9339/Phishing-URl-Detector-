@@ -4,24 +4,41 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Phishing URL Detector</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%231769d2' d='M32 4L10 14v16c0 15 9.6 26.8 22 30 12.4-3.2 22-15 22-30V14L32 4z'/%3E%3Cpath fill='%23fff' d='M28 40l-8-8 3-3 5 5 13-13 3 3-16 16z'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 
-<div class="container">
-    <h1>Phishing URL Detector</h1>
-    <p class="subtitle">Check whether a website URL is safe or suspicious using rule-based and machine learning analysis.</p>
+<main class="container">
+    <header class="header">
+        <div class="title-row">
+            <h1>Phishing URL Detector</h1>
+            <span id="health-pill" class="health-pill health-loading" title="Backend model status">Connecting...</span>
+        </div>
+        <p class="subtitle">Check whether a website URL is safe or suspicious using offline lexical ML analysis and rule-based heuristics.</p>
+    </header>
 
-    <form id="check-form" class="input-row">
-        <input type="text" id="url" placeholder="https://example.com" autocomplete="off" aria-label="Website URL">
+    <form id="check-form" class="input-row" novalidate>
+        <input type="text" id="url" maxlength="2048" placeholder="https://example.com" autocomplete="off" aria-label="Website URL">
         <button type="submit" id="check-btn">Check URL</button>
     </form>
 
+    <div class="samples" aria-label="Quick sample URLs">
+        <span class="samples-label">Try:</span>
+        <button type="button" class="chip" data-sample="https://github.com/login">Safe login</button>
+        <button type="button" class="chip" data-sample="https://paypa1.com/login">Typosquat</button>
+        <button type="button" class="chip" data-sample="http://0177.0.0.1/bank/login">Octal IP</button>
+        <button type="button" class="chip" data-sample="javascript:alert(1)">Dangerous scheme</button>
+    </div>
+
     <div id="status" class="status" role="status" aria-live="polite"></div>
 
-    <div id="result-card" class="result-card hidden">
+    <section id="result-card" class="result-card hidden" aria-label="Scan result">
         <div class="verdict-row">
-            <span id="ml-badge" class="badge"></span>
+            <div class="verdict-group">
+                <span id="ml-badge" class="badge"></span>
+                <span id="combined-note" class="combined-note hidden"></span>
+            </div>
             <span id="ml-model" class="model-tag"></span>
         </div>
 
@@ -36,18 +53,35 @@
             <div class="meta-line" id="ml-meta"></div>
         </div>
 
-        <div class="section">
-            <h3>Rule-based Check</h3>
-            <p id="rule-summary"></p>
-            <ul id="rule-reasons"></ul>
-        </div>
+        <div class="details-grid">
+            <div class="section">
+                <h3>Rule-based Check</h3>
+                <p id="rule-summary"></p>
+                <ul id="rule-reasons"></ul>
+            </div>
 
-        <div class="section" id="signals-section">
-            <h3>ML Lexical Signals</h3>
-            <ul id="ml-signals"></ul>
+            <div class="section" id="signals-section">
+                <h3>ML Lexical Signals</h3>
+                <ul id="ml-signals"></ul>
+            </div>
         </div>
-    </div>
-</div>
+    </section>
+
+    <section id="history-section" class="history-section hidden" aria-label="Recent checks">
+        <div class="history-header">
+            <h2>Recent Checks</h2>
+            <button type="button" id="clear-history" class="link-btn">Clear</button>
+        </div>
+        <ul id="history-list" class="history-list"></ul>
+    </section>
+
+    <details id="metrics-panel" class="metrics-panel">
+        <summary>Model Performance &amp; Dataset Details</summary>
+        <div id="metrics-body" class="metrics-body">
+            <p class="muted-text">Open to load evaluation metrics from <code>/metrics</code>.</p>
+        </div>
+    </details>
+</main>
 
 <script src="{{ url_for('static', filename='script.js') }}"></script>
 

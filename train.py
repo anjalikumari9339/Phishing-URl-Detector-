@@ -28,11 +28,11 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold, cross_validate, train_test_split
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from features import FEATURE_NAMES, URLFeatureExtractor, URLNormalizer
+from features import FEATURE_NAMES, URLFeatureExtractor, URLNormalizer, get_registrable_domain
 
 DEFAULT_DATA_PATH = Path("data/urls.csv")
 DEFAULT_MODEL_PATH = Path("models/phishing_model.joblib")
@@ -205,6 +205,9 @@ def train_and_evaluate(
 
     candidates = build_candidate_pipelines(random_state=random_state)
     cv_summary: Dict[str, Dict[str, float]] = {}
+    group_cv_summary: Dict[str, Dict[str, float]] = {}
+    groups = [get_registrable_domain(u) or f"__no_host__:{i}" for i, u in enumerate(urls)]
+    group_cv = StratifiedGroupKFold(n_splits=cv_folds)
 
     for name, pipeline in candidates.items():
         scores = cross_validate(
@@ -224,10 +227,32 @@ def train_and_evaluate(
             for metric in scoring
         })
 
-    # Select best model by CV F1, tie-broken by CV ROC-AUC.
+        g_scores = cross_validate(
+            pipeline,
+            urls,
+            labels,
+            groups=groups,
+            cv=group_cv,
+            scoring=scoring,
+            n_jobs=-1,
+        )
+        group_cv_summary[name] = {
+            f"{metric}_mean": round(float(np.mean(g_scores[f"test_{metric}"])), 4)
+            for metric in scoring
+        }
+        group_cv_summary[name].update({
+            f"{metric}_std": round(float(np.std(g_scores[f"test_{metric}"])), 4)
+            for metric in scoring
+        })
+
+    # Select best model by domain-grouped CV F1, tie-broken by standard CV F1 and ROC-AUC.
     best_name = max(
         cv_summary,
-        key=lambda k: (cv_summary[k]["f1_mean"], cv_summary[k]["roc_auc_mean"]),
+        key=lambda k: (
+            group_cv_summary[k]["f1_mean"],
+            cv_summary[k]["f1_mean"],
+            group_cv_summary[k]["roc_auc_mean"],
+        ),
     )
     best_pipeline = candidates[best_name]
     best_pipeline.fit(X_train, y_train)
@@ -249,11 +274,13 @@ def train_and_evaluate(
             "total_urls": len(urls),
             "safe_urls": safe_count,
             "phishing_urls": phishing_count,
+            "unique_domains": len(set(groups)),
             "train_size": len(X_train),
             "test_size": len(X_test),
         },
         "cv_folds": cv_folds,
         "model_comparison_cv": cv_summary,
+        "model_comparison_group_cv": group_cv_summary,
         "test_metrics": test_metrics,
         "feature_count": len(FEATURE_NAMES),
         "top_lexical_features": top_features,
@@ -281,21 +308,32 @@ def train_and_evaluate(
 
 def _print_summary(metrics: Dict[str, Any]) -> None:
     ds = metrics["dataset"]
-    print(f"Dataset: {ds['total_urls']} unique URLs ({ds['safe_urls']} safe, {ds['phishing_urls']} phishing)")
+    print(
+        f"Dataset: {ds['total_urls']} unique URLs "
+        f"({ds['safe_urls']} safe, {ds['phishing_urls']} phishing, "
+        f"{ds.get('unique_domains', 'N/A')} unique domains)"
+    )
     print(f"Split: {ds['train_size']} train / {ds['test_size']} test ({metrics['cv_folds']}-fold CV)")
-    print("\nCross-Validation Model Comparison:")
-    print(f"{'Model':<30} {'Acc':>8} {'Prec':>8} {'Recall':>8} {'F1':>8} {'AUC':>8}")
-    print("-" * 74)
-    for name, row in metrics["model_comparison_cv"].items():
-        marker = " *" if name == metrics["selected_model"] else ""
-        print(
-            f"{name + marker:<30} "
-            f"{row['accuracy_mean']:>8.4f} "
-            f"{row['precision_mean']:>8.4f} "
-            f"{row['recall_mean']:>8.4f} "
-            f"{row['f1_mean']:>8.4f} "
-            f"{row['roc_auc_mean']:>8.4f}"
-        )
+
+    for title, table in (
+        ("Cross-Validation Model Comparison (Stratified URL Split):", metrics["model_comparison_cv"]),
+        ("Domain-Grouped Cross-Validation (Leakage-Resistant):", metrics.get("model_comparison_group_cv", {})),
+    ):
+        if not table:
+            continue
+        print(f"\n{title}")
+        print(f"{'Model':<30} {'Acc':>8} {'Prec':>8} {'Recall':>8} {'F1':>8} {'AUC':>8}")
+        print("-" * 74)
+        for name, row in table.items():
+            marker = " *" if name == metrics["selected_model"] else ""
+            print(
+                f"{name + marker:<30} "
+                f"{row['accuracy_mean']:>8.4f} "
+                f"{row['precision_mean']:>8.4f} "
+                f"{row['recall_mean']:>8.4f} "
+                f"{row['f1_mean']:>8.4f} "
+                f"{row['roc_auc_mean']:>8.4f}"
+            )
 
     tm = metrics["test_metrics"]
     cm = tm["confusion_matrix"]

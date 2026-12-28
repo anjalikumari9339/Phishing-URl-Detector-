@@ -123,6 +123,33 @@ LEET_TRANS = str.maketrans({
     "$": "s",
 })
 
+# Common Cyrillic and Greek confusable characters used in IDN homograph attacks.
+CONFUSABLE_TRANS = str.maketrans({
+    "\u0430": "a",  # Cyrillic а
+    "\u0435": "e",  # Cyrillic е
+    "\u043e": "o",  # Cyrillic о
+    "\u0440": "p",  # Cyrillic р
+    "\u0441": "c",  # Cyrillic с
+    "\u0443": "y",  # Cyrillic у
+    "\u0445": "x",  # Cyrillic х
+    "\u0456": "i",  # Cyrillic і
+    "\u0455": "s",  # Cyrillic ѕ
+    "\u0458": "j",  # Cyrillic ј
+    "\u04bb": "h",  # Cyrillic һ
+    "\u0501": "d",  # Cyrillic ԁ
+    "\u03b1": "a",  # Greek α
+    "\u03b5": "e",  # Greek ε
+    "\u03bf": "o",  # Greek ο
+    "\u03c1": "p",  # Greek ρ
+    "\u03b9": "i",  # Greek ι
+    "\u03ba": "k",  # Greek κ
+    "\u03c4": "t",  # Greek τ
+    "\u03c5": "u",  # Greek υ
+    "\u03bd": "v",  # Greek ν
+    "\u0131": "i",  # Latin dotless ı
+    "\u0142": "l",  # Latin ł
+})
+
 FEATURE_NAMES: List[str] = [
     "url_length",
     "hostname_length",
@@ -239,6 +266,31 @@ def _split_domain(hostname: str) -> Tuple[str, str, str]:
     return subdomain, registrable, tld
 
 
+def get_registrable_domain(url: str) -> str:
+    """Return the normalized registrable domain (or empty string) for grouping."""
+    parsed, scheme = _parse_url(url)
+    if parsed is None or scheme in DANGEROUS_SCHEMES:
+        return ""
+    hostname = (parsed.hostname or "").lower()
+    if not hostname:
+        return ""
+    _, registrable, _ = _split_domain(hostname)
+    return registrable or hostname
+
+
+def _parse_ipv4_part(part: str) -> int | None:
+    """Parse a decimal, hex (0x...), or legacy octal (0...) IPv4 component."""
+    lower = part.lower()
+    try:
+        if lower.startswith("0x"):
+            return int(lower, 16)
+        if lower.startswith("0") and len(lower) > 1:
+            return int(lower, 8)
+        return int(lower, 10)
+    except ValueError:
+        return None
+
+
 def _is_ip_host(hostname: str) -> bool:
     host = hostname.strip("[]")
     if not host:
@@ -250,20 +302,19 @@ def _is_ip_host(hostname: str) -> bool:
     except ValueError:
         pass
 
-    # Check obfuscated IPv4 forms (hex, octal, decimal integer)
+    # Check obfuscated IPv4 forms (hex, legacy octal like 0177.0.0.1, decimal integer)
     if _IPV4_OBFUSCATED_RE.match(host):
         parts = host.split(".")
         if len(parts) == 1:
-            try:
-                val = int(parts[0], 0)
-                return 0 <= val <= 0xFFFFFFFF and (parts[0].lower().startswith("0x") or len(parts[0]) >= 8)
-            except ValueError:
+            val = _parse_ipv4_part(parts[0])
+            if val is None:
                 return False
-        try:
-            vals = [int(p, 0) for p in parts]
-            return all(v >= 0 for v in vals) and vals[-1] <= 0xFFFFFFFF
-        except ValueError:
+            return 0 <= val <= 0xFFFFFFFF and (parts[0].lower().startswith("0x") or len(parts[0]) >= 8)
+        vals = [_parse_ipv4_part(p) for p in parts]
+        if any(v is None for v in vals):
             return False
+        int_vals = [v for v in vals if v is not None]
+        return all(v >= 0 for v in int_vals) and int_vals[-1] <= 0xFFFFFFFF
 
     return False
 
@@ -281,6 +332,11 @@ def _has_open_redirect(query: str) -> bool:
     return False
 
 
+def _normalize_brand_text(text: str) -> str:
+    """Normalize leetspeak and common Unicode homoglyphs to ASCII approximations."""
+    return text.translate(CONFUSABLE_TRANS).translate(LEET_TRANS)
+
+
 def _is_brand_spoof(hostname: str, subdomain: str, registrable: str) -> bool:
     if not hostname:
         return False
@@ -288,30 +344,39 @@ def _is_brand_spoof(hostname: str, subdomain: str, registrable: str) -> bool:
     sub_lower = subdomain.lower()
     reg_lower = registrable.lower()
 
-    host_normalized = host_lower.translate(LEET_TRANS)
+    host_normalized = _normalize_brand_text(host_lower)
+    sub_normalized = _normalize_brand_text(sub_lower)
     reg_label = reg_lower.split(".")[0] if reg_lower else ""
-    reg_label_norm = reg_label.translate(LEET_TRANS)
+    reg_label_norm = _normalize_brand_text(reg_label)
+    reg_label_digraph = reg_label_norm.replace("rn", "m").replace("vv", "w")
 
     for brand, valid_roots in BRAND_ROOTS.items():
         if any(reg_lower == root or reg_lower.endswith("." + root) for root in valid_roots):
             continue
 
-        # Direct brand token in subdomain (e.g., paypal.com.verify.xyz)
-        if brand in sub_lower:
+        # Require token boundaries for short brands (e.g., "ups", "irs", "dhl") so
+        # words like "groups", "backups", "meetups", or "first" are not flagged.
+        boundary_pattern = rf"(^|[.\-_]){re.escape(brand)}([.\-_]|$)"
+        if len(brand) < 5:
+            if re.search(boundary_pattern, sub_normalized):
+                return True
+            continue
+
+        # Direct or homoglyph brand token in subdomain (e.g., paypal.com.verify.xyz)
+        if brand in sub_lower or re.search(boundary_pattern, sub_normalized):
             return True
 
-        # Brand token or leetspeak spoof inside registrable domain label
-        if len(brand) >= 5 and (brand in reg_label or brand in reg_label_norm):
+        # Brand token, leetspeak, homoglyph, or visual digraph spoof (rn->m, vv->w)
+        # inside the registrable domain label (e.g., paypa1, instagrarn, vvellsfargo).
+        if (
+            brand in reg_label
+            or brand in reg_label_norm
+            or brand in reg_label_digraph
+        ):
             return True
 
-        # Catch obvious multi-token leetspeak like paypa1, g00gle, arnazon
-        if brand == "amazon" and "arnazon" in host_lower:
-            return True
-        if brand == "microsoft" and ("rnicrosoft" in host_lower or "micr0soft" in host_lower):
-            return True
-        if brand in host_normalized and host_lower != reg_lower and len(brand) >= 5:
-            # Skip short coincidental brand substrings like "ups" or "irs"
-            if re.search(rf"(^|[.\-_]){re.escape(brand)}([.\-_]|$)", host_normalized):
+        if brand in host_normalized and host_lower != reg_lower:
+            if re.search(boundary_pattern, host_normalized):
                 return True
 
     return False
